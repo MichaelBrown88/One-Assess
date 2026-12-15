@@ -24,4 +24,16 @@ describe('saved assessment status', () => {
       expect(completionFromRecords({ ...base, previous, client })).toMatchObject({ status: 'unavailable', reportUrl: null, revision: 2 });
     }
   });
+  it('sends the date of birth from the completed assessment only', () => {
+    const withDob = { ...session, data: { ...session.data, formData: { integrationIntakeId: id, dateOfBirth: '1995-03-14' } } };
+    expect(completionFromRecords({ ...base, sessions: [withDob] }).dateOfBirth).toBe('1995-03-14');
+    expect(completionFromRecords(base).dateOfBirth).toBeNull();
+    expect(completionFromRecords({ ...base, sessions: [] }).dateOfBirth).toBeNull();
+    const bad = { ...session, data: { ...session.data, formData: { integrationIntakeId: id, dateOfBirth: '14/03/1995' } } };
+    expect(completionFromRecords({ ...base, sessions: [bad] }).dateOfBirth).toBeNull();
+  });
+  it('does not bump the revision of a status saved before dates were sent', () => {
+    const { dateOfBirth: _unused, ...older } = completionFromRecords(base);
+    expect(completionFromRecords({ ...base, previous: older }).revision).toBe(older.revision);
+  });
 });

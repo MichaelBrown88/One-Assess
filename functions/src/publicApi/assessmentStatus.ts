@@ -7,7 +7,19 @@ export type IntakeBinding = {
 export type AssessmentStatus = IntakeBinding & {
   status: 'not_started' | 'in_progress' | 'completed' | 'unavailable';
   sessionId: string | null; reportUrl: string | null; completedAt: string | null; revision: number;
+  /**
+   * Date of birth (YYYY-MM-DD) from the completed assessment, so the provider can
+   * fill a blank on its own record (One Fitness derives the studio door code
+   * from it). Null until completed, or when the form has no usable date.
+   */
+  dateOfBirth?: string | null;
 };
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+function sessionDateOfBirth(data: Record<string, unknown> | undefined): string | null {
+  const fd = data?.formData as Record<string, unknown> | undefined;
+  const value = fd?.dateOfBirth;
+  return typeof value === 'string' && ISO_DATE.test(value) ? value : null;
+}
 export function intakeBindingId(provider: string, externalAssessmentId: string): string {
   return createHash('sha256').update(`${provider.toLowerCase()}\0${externalAssessmentId}`).digest('hex').slice(0, 40);
 }
@@ -34,8 +46,9 @@ export function completionFromRecords(input: {
   const status: AssessmentStatus['status'] = unavailable ? 'unavailable' : session ? 'completed' :
     draftData?.integrationIntakeId === input.bindingId ? 'in_progress' : 'not_started';
   const reportUrl = session ? `${input.appHost.replace(/\/+$/, '')}/dashboard/clients/${encodeURIComponent(binding.clientSlug)}/report?session=${encodeURIComponent(session.id)}` : null;
-  const next = { ...binding, status, sessionId: session?.id ?? null, reportUrl, completedAt: session?.savedAt ?? null };
-  const changed = !input.previous || ['status', 'sessionId', 'reportUrl', 'completedAt'].some(k =>
-    next[k as keyof typeof next] !== input.previous?.[k as keyof AssessmentStatus]);
+  const next = { ...binding, status, sessionId: session?.id ?? null, reportUrl, completedAt: session?.savedAt ?? null,
+    dateOfBirth: session ? sessionDateOfBirth(session.data) : null };
+  const changed = !input.previous || ['status', 'sessionId', 'reportUrl', 'completedAt', 'dateOfBirth'].some(k =>
+    (next[k as keyof typeof next] ?? null) !== (input.previous?.[k as keyof AssessmentStatus] ?? null));
   return { ...next, revision: (input.previous?.revision ?? 0) + (changed ? 1 : 0) };
 }
